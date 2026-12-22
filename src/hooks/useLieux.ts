@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { chargerAvis, chargerLieu, chargerLieux } from '@/lib/donnees';
-import { distanceEnMetres, estOuvert, type Coordonnees } from '@/lib/format';
+import { distanceEnMetres, etatOuverture, type Coordonnees, type EtatOuverture } from '@/lib/format';
 import { useFiltres } from '@/state/filtres';
 import type { Avis, Lieu } from '@/types';
 
+import { useMaintenant } from './useMaintenant';
 import { usePosition } from './usePosition';
 
-export type LieuAvecDistance = Lieu & { distance: number; ouvert: boolean };
+export type LieuAvecDistance = Lieu & { distance: number; ouverture: EtatOuverture };
 
 /**
  * Lieux filtrés et triés autour de l'utilisateur.
@@ -44,16 +45,16 @@ export function useLieux(centreRecherche?: Coordonnees | null) {
     };
   }, [centre, filtres.distanceMaxKm]);
 
+  const maintenant = useMaintenant();
   const lieux = useMemo<LieuAvecDistance[]>(() => {
-    const maintenant = new Date();
     return bruts
-      .map((l) => ({ ...l, distance: distanceEnMetres(position, l), ouvert: estOuvert(l.horaires, maintenant) }))
+      .map((l) => ({ ...l, distance: distanceEnMetres(position, l), ouverture: etatOuverture(l.horaires, maintenant) }))
       .filter(
         (l) =>
           distanceEnMetres(centre, l) <= filtres.distanceMaxKm * 1000 &&
           l.note_moyenne >= filtres.noteMin &&
           filtres.niveauxPrix.includes(l.niveau_prix) &&
-          (!filtres.ouvertMaintenant || l.ouvert) &&
+          (!filtres.ouvertMaintenant || l.ouverture.etat === 'ouvert') &&
           (!filtres.terrasse || l.terrasse) &&
           (!filtres.wifi || l.wifi) &&
           (!filtres.accessiblePmr || l.accessible_pmr),
@@ -63,7 +64,7 @@ export function useLieux(centreRecherche?: Coordonnees | null) {
         if (tri === 'prix') return a.niveau_prix - b.niveau_prix || a.distance - b.distance;
         return a.distance - b.distance;
       });
-  }, [bruts, centre, position, filtres, tri]);
+  }, [bruts, centre, position, filtres, tri, maintenant]);
 
   return { lieux, position, centre, autorisee, chargement, erreur, nbRecus: bruts.length };
 }
@@ -79,13 +80,13 @@ export function useLieu(id: string | undefined) {
       return;
     }
     let annule = false;
-    Promise.all([chargerLieu(id), chargerAvis(id)])
-      .then(([l, a]) => {
-        if (annule) return;
-        setLieu(l);
-        setAvis(a);
-      })
+    chargerLieu(id)
+      .then((l) => !annule && setLieu(l))
       .catch(() => !annule && setLieu(null));
+    // Chargés à part : la fiche reste affichée même si les avis échouent.
+    chargerAvis(id)
+      .then((a) => !annule && setAvis(a))
+      .catch(() => !annule && setAvis([]));
     return () => {
       annule = true;
     };

@@ -1,13 +1,35 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouton } from '@/components/Bouton';
 import { PhotoLieu } from '@/components/PhotoLieu';
 import { useLieu } from '@/hooks/useLieux';
+import { useMaintenant } from '@/hooks/useMaintenant';
 import { signalerAvis, type MotifSignalement } from '@/lib/donnees';
-import { estOuvert, formatHeure, formatNiveauPrix, formatNote, formatPrix, horaireDuJour, nomJour } from '@/lib/format';
+import {
+  etatOuverture,
+  formatJour,
+  formatNiveauPrix,
+  formatNote,
+  formatOuverture,
+  formatPrix,
+  nomJour,
+} from '@/lib/format';
+import { messagePartage } from '@/lib/partage';
 import { useFavoris } from '@/state/favoris';
 import { useSession } from '@/state/session';
 import { colors, font, radius, shadow } from '@/theme';
@@ -19,6 +41,7 @@ export default function EcranFiche() {
   const insets = useSafeAreaInsets();
   const { estFavori, basculerFavori } = useFavoris();
   const { session } = useSession();
+  const maintenant = useMaintenant();
 
   const signaler = (avisId: string) => {
     if (!session) {
@@ -56,9 +79,8 @@ export default function EcranFiche() {
   }
 
   const favori = estFavori(lieu.id);
-  const ouvert = estOuvert(lieu.horaires);
-  const aujourdhui = horaireDuJour(lieu.horaires);
-  const jourCourant = new Date().getDay();
+  const ouverture = etatOuverture(lieu.horaires, maintenant);
+  const jourCourant = maintenant.getDay();
 
   const itineraire = () => {
     const q = `${lieu.latitude},${lieu.longitude}`;
@@ -67,6 +89,10 @@ export default function EcranFiche() {
       default: `geo:0,0?q=${q}(${encodeURIComponent(lieu.nom)})`,
     });
     Linking.openURL(url);
+  };
+
+  const partager = () => {
+    Share.share({ message: messagePartage(lieu) }).catch((e: Error) => Alert.alert('Partage impossible', e.message));
   };
 
   return (
@@ -85,16 +111,12 @@ export default function EcranFiche() {
                 ({lieu.nombre_avis} avis) · {formatNiveauPrix(lieu.niveau_prix)}
               </Text>
             </View>
-            <Text style={styles.texte}>
-              <Text style={{ color: ouvert ? colors.open : colors.inkMuted, fontWeight: font.bold }}>
-                {ouvert ? 'Ouvert' : 'Fermé'}
-              </Text>
-              {aujourdhui && (
-                <Text style={styles.muet}>
-                  {' '}
-                  · {formatHeure(aujourdhui.ouverture)} – {formatHeure(aujourdhui.fermeture)}
-                </Text>
-              )}
+            <Text
+              style={[
+                styles.texte,
+                { fontWeight: font.bold, color: ouverture.etat === 'ouvert' ? colors.open : colors.inkMuted },
+              ]}>
+              {formatOuverture(ouverture, maintenant)}
             </Text>
           </View>
 
@@ -109,6 +131,7 @@ export default function EcranFiche() {
               style={{ flex: 1 }}
             />
           </View>
+          <Bouton label="Partager" icone="share-outline" variante="contour" onPress={partager} />
 
           <View style={styles.section}>
             <Text style={styles.sectionTitre}>Prix</Text>
@@ -127,14 +150,11 @@ export default function EcranFiche() {
             <Text style={styles.sectionTitre}>Horaires</Text>
             {lieu.horaires.length === 0 && <Text style={styles.muet}>Horaires non renseignés.</Text>}
             {lieu.horaires.length > 0 && [1, 2, 3, 4, 5, 6, 0].map((jour) => {
-              const h = lieu.horaires.find((x) => x.jour === jour);
               const gras = jour === jourCourant ? { fontWeight: font.bold, color: colors.ink } : null;
               return (
                 <View key={jour} style={styles.ligneHoraire}>
                   <Text style={[styles.muet, gras]}>{nomJour(jour)}</Text>
-                  <Text style={[styles.texte, gras]}>
-                    {h ? `${formatHeure(h.ouverture)} – ${formatHeure(h.fermeture)}` : 'Fermé'}
-                  </Text>
+                  <Text style={[styles.texte, styles.creneaux, gras]}>{formatJour(lieu.horaires, jour)}</Text>
                 </View>
               );
             })}
@@ -164,6 +184,9 @@ export default function EcranFiche() {
                 </View>
                 <Text style={[styles.texte, { fontWeight: font.bold }]}>{a.note}/5</Text>
                 <Text style={styles.texte}>{a.commentaire}</Text>
+                {a.photo_url && (
+                  <Image source={{ uri: a.photo_url }} style={styles.photoAvis} accessibilityLabel="Photo de l’avis" />
+                )}
                 <Pressable accessibilityRole="button" onPress={() => signaler(a.id)} style={styles.signaler}>
                   <Text style={styles.signalerTexte}>Signaler</Text>
                 </Pressable>
@@ -224,7 +247,9 @@ const styles = StyleSheet.create({
   separateur: { borderBottomWidth: 1, borderBottomColor: '#E4E4E4' },
   signaler: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
   signalerTexte: { fontSize: 13, color: colors.inkMuted, textDecorationLine: 'underline' },
-  ligneHoraire: { flexDirection: 'row', justifyContent: 'space-between' },
+  ligneHoraire: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  creneaux: { flexShrink: 1, textAlign: 'right' },
+  photoAvis: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md },
   boutonRond: {
     position: 'absolute',
     width: 44,

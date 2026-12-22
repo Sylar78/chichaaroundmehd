@@ -4,9 +4,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CarteLieu } from '@/components/CarteLieu';
 import { EnTeteEcran } from '@/components/EnTeteEcran';
+import { useMaintenant } from '@/hooks/useMaintenant';
 import { usePosition } from '@/hooks/usePosition';
 import { chargerLieuxParIds } from '@/lib/donnees';
-import { distanceEnMetres, estOuvert } from '@/lib/format';
+import { distanceEnMetres, etatOuverture } from '@/lib/format';
 import { useFavoris } from '@/state/favoris';
 import { colors } from '@/theme';
 import type { Lieu } from '@/types';
@@ -28,12 +29,13 @@ export default function EcranFavoris() {
     };
   }, [favoris]);
 
+  const maintenant = useMaintenant();
   const tries = useMemo(
     () =>
       (lieux ?? [])
-        .map((l) => ({ ...l, distance: distanceEnMetres(position, l), ouvert: estOuvert(l.horaires) }))
+        .map((l) => ({ ...l, distance: distanceEnMetres(position, l), ouverture: etatOuverture(l.horaires, maintenant) }))
         .sort((a, b) => a.distance - b.distance),
-    [lieux, position],
+    [lieux, position, maintenant],
   );
 
   return (

@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { distanceEnMetres, estOuvert, formatDistance, formatHeure, formatNote } from './format.ts';
+import {
+  distanceEnMetres,
+  estOuvert,
+  etatOuverture,
+  formatDistance,
+  formatHeure,
+  formatJour,
+  formatNote,
+  formatOuverture,
+} from './format.ts';
 
 // Vendredi 9 octobre 2026 = jour 5. Les dates sont en heure locale.
 const vendredi = (h: number, m = 0) => new Date(2026, 9, 9, h, m);
@@ -51,4 +60,32 @@ test('formats français', () => {
   assert.equal(formatNote(4.7), '4,7');
   assert.equal(formatHeure('17:00'), '17 h');
   assert.equal(formatHeure('02:30'), '2 h 30');
+});
+
+test('sans horaires, on ne dit ni ouvert ni fermé', () => {
+  assert.deepEqual(etatOuverture([], vendredi(20)), { etat: 'inconnu' });
+  assert.equal(formatOuverture({ etat: 'inconnu' }), 'Horaires inconnus');
+});
+
+test('annonce la fermeture après minuit et la prochaine ouverture', () => {
+  assert.deepEqual(etatOuverture(soir, vendredi(20)), { etat: 'ouvert', jusqua: '02:00' });
+  assert.deepEqual(etatOuverture(soir, vendredi(12)), { etat: 'ferme', ouvre: '17:00', jour: 0 });
+  // Le samedi à 3 h, la prochaine ouverture est le vendredi suivant.
+  assert.deepEqual(etatOuverture(soir, samedi(3)), { etat: 'ferme', ouvre: '17:00', jour: 6 });
+  assert.equal(formatOuverture(etatOuverture(soir, samedi(3)), samedi(3)), 'Fermé · ouvre vendredi à 17 h');
+});
+
+test('ouvert 24 h/24 : pas d’heure de fermeture', () => {
+  const tout = [0, 1, 2, 3, 4, 5, 6].map((jour) => ({ jour, ouverture: '00:00', fermeture: '00:00' }));
+  assert.equal(formatOuverture(etatOuverture(tout, vendredi(4))), 'Ouvert 24 h/24');
+  assert.equal(formatJour(tout, 5), '24 h/24');
+});
+
+test('deux créneaux le même jour', () => {
+  const coupure = [
+    { jour: 5, ouverture: '18:00', fermeture: '02:00' },
+    { jour: 5, ouverture: '12:00', fermeture: '14:00' },
+  ];
+  assert.deepEqual(etatOuverture(coupure, vendredi(15)), { etat: 'ferme', ouvre: '18:00', jour: 0 });
+  assert.equal(formatJour(coupure, 5), '12 h – 14 h, 18 h – 2 h');
 });
