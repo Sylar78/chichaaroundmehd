@@ -186,3 +186,22 @@ export async function signalerAvis(avisId: string, utilisateurId: string, motif:
   if (error) throw error;
   return true;
 }
+
+/** Supprime définitivement le compte du membre connecté, avec ses photos, avis et favoris. */
+export async function supprimerMonCompte(utilisateurId: string): Promise<void> {
+  if (!supabase) return;
+  const photos = supabase.storage.from(BUCKET_PHOTOS);
+  // Les photos d'abord : Supabase refuse de supprimer un compte qui possède encore des fichiers.
+  for (;;) {
+    const { data, error } = await photos.list(utilisateurId, { limit: 100 });
+    if (error) throw error;
+    if (!data?.length) break;
+    const { data: retirees, error: refus } = await photos.remove(data.map((f) => `${utilisateurId}/${f.name}`));
+    if (refus) throw refus;
+    if (!retirees?.length) throw new Error('Vos photos n’ont pas pu être retirées.');
+  }
+  const { error } = await supabase.rpc('supprimer_mon_compte');
+  if (error) throw error;
+  // `local` : le compte n'existe plus, il n'y a pas de session à fermer côté serveur.
+  await supabase.auth.signOut({ scope: 'local' });
+}
