@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
+import type { Coordonnees } from '@/lib/format';
 import type { NiveauPrix } from '@/types';
 
 export type Tri = 'distance' | 'note' | 'prix';
@@ -24,7 +25,12 @@ export const filtresParDefaut: Filtres = {
   accessiblePmr: false,
 };
 
+/** Endroit où chercher à la place de la position : zone choisie sur la carte, ou ville (`nom`). */
+export type Zone = { centre: Coordonnees; nom?: string };
+
 type FiltresContexte = {
+  zone: Zone | null;
+  setZone: (z: Zone | null) => void;
   filtres: Filtres;
   setFiltres: (f: Filtres) => void;
   tri: Tri;
@@ -36,6 +42,7 @@ const Contexte = createContext<FiltresContexte | null>(null);
 export function FiltresProvider({ children }: { children: ReactNode }) {
   const [filtres, setFiltres] = useState<Filtres>(filtresParDefaut);
   const [tri, setTri] = useState<Tri>('distance');
+  const [zone, setZone] = useState<Zone | null>(null);
 
   const valeur = useMemo<FiltresContexte>(
     () => ({
@@ -43,8 +50,10 @@ export function FiltresProvider({ children }: { children: ReactNode }) {
       setFiltres,
       tri,
       setTri,
+      zone,
+      setZone,
     }),
-    [filtres, tri],
+    [filtres, tri, zone],
   );
 
   return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;

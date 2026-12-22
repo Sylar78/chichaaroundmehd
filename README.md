@@ -27,7 +27,7 @@ Quand Supabase est configuré, l'app lit les lieux de la table `lieux` autour de
 ### Brancher Supabase
 
 1. Créer un projet sur [supabase.com](https://supabase.com).
-2. Exécuter dans l'ordre les fichiers de `supabase/migrations/` dans l'éditeur SQL du projet.
+2. Exécuter dans l'ordre les fichiers de `supabase/migrations/` dans l'éditeur SQL du projet. Pour devenir modérateur : `update public.utilisateurs set role = 'moderateur' where id = (select id from auth.users where email = 'vous@exemple.fr');`
 3. Copier `.env.example` en `.env` et renseigner l'URL et la clé `anon`.
 4. Relancer `npx expo start`.
 

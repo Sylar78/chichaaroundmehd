@@ -14,10 +14,13 @@ export default function EcranConnexion() {
   const [mode, setMode] = useState<'connexion' | 'inscription'>('connexion');
   const [email, setEmail] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
+  const [pseudo, setPseudo] = useState('');
   const [majeur, setMajeur] = useState(false);
   const [envoi, setEnvoi] = useState(false);
 
-  const valide = /\S+@\S+\.\S+/.test(email) && motDePasse.length >= 8 && majeur;
+  // La base exige un pseudo de 2 à 40 caractères ; il est affiché à côté des avis.
+  const pseudoValide = mode === 'connexion' || (pseudo.trim().length >= 2 && pseudo.trim().length <= 40);
+  const valide = /\S+@\S+\.\S+/.test(email) && motDePasse.length >= 8 && majeur && pseudoValide;
 
   const valider = async () => {
     if (!supabase) {
@@ -28,7 +31,7 @@ export default function EcranConnexion() {
     const { error } =
       mode === 'connexion'
         ? await supabase.auth.signInWithPassword({ email, password: motDePasse })
-        : await supabase.auth.signUp({ email, password: motDePasse, options: { data: { majeur_confirme: true } } });
+        : await supabase.auth.signUp({ email, password: motDePasse, options: { data: { majeur_confirme: true, pseudo: pseudo.trim() } } });
     setEnvoi(false);
     if (error) {
       Alert.alert('Erreur', error.message);
@@ -62,6 +65,21 @@ export default function EcranConnexion() {
         </View>
 
         <View style={{ gap: 16 }}>
+          {mode === 'inscription' && (
+            <View style={styles.champGroupe}>
+              <Text style={styles.label} nativeID="label-pseudo">
+                Pseudo (visible sur vos avis)
+              </Text>
+              <TextInput
+                accessibilityLabelledBy="label-pseudo"
+                value={pseudo}
+                onChangeText={setPseudo}
+                autoCapitalize="none"
+                maxLength={40}
+                style={styles.champ}
+              />
+            </View>
+          )}
           <View style={styles.champGroupe}>
             <Text style={styles.label} nativeID="label-email">
               Adresse e-mail

@@ -8,6 +8,8 @@ import { colors, font, radius } from '@/theme';
 
 import { PhotoLieu } from './PhotoLieu';
 
+const LIBELLES = { ouvert: 'Ouvert', ferme: 'Fermé', inconnu: 'Horaires inconnus' };
+
 type Props = {
   lieu: LieuAvecDistance;
   /** `compacte` : vignette à gauche (panneau de la carte) ; sinon grande photo (liste). */
@@ -47,8 +49,8 @@ export function CarteLieu({ lieu, variante = 'grande' }: Props) {
           )}
           <Text style={styles.muet}>
             {formatDistance(lieu.distance)} · {formatNiveauPrix(lieu.niveau_prix)} ·{' '}
-            <Text style={{ color: lieu.ouvert ? colors.open : colors.inkMuted, fontWeight: font.bold }}>
-              {lieu.ouvert ? 'Ouvert' : 'Fermé'}
+            <Text style={{ color: lieu.ouverture.etat === 'ouvert' ? colors.open : colors.inkMuted, fontWeight: font.bold }}>
+              {LIBELLES[lieu.ouverture.etat]}
             </Text>
           </Text>
         </View>

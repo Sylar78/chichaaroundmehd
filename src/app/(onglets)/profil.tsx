@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouton } from '@/components/Bouton';
+import { supprimerMonCompte } from '@/lib/donnees';
 import { supabase } from '@/lib/supabase';
 import { useFavoris } from '@/state/favoris';
 import { useSession } from '@/state/session';
@@ -19,9 +21,36 @@ const REGLAGES: { label: string; icone: keyof typeof Ionicons.glyphMap }[] = [
 /** Écran 6 : profil, favoris et réglages. */
 export default function EcranProfil() {
   const insets = useSafeAreaInsets();
-  const { favoris } = useFavoris();
+  const { favoris, viderFavoris } = useFavoris();
   const { session, estModerateur } = useSession();
   const email = session?.user.email ?? null;
+  const [suppression, setSuppression] = useState(false);
+
+  const supprimer = async (userId: string) => {
+    setSuppression(true);
+    try {
+      await supprimerMonCompte(userId);
+      viderFavoris();
+      Alert.alert('Compte supprimé', 'Votre compte et vos données ont été effacés.');
+    } catch (e) {
+      Alert.alert('Suppression impossible', (e as Error).message);
+    } finally {
+      setSuppression(false);
+    }
+  };
+
+  const confirmerSuppression = () => {
+    const userId = session?.user.id;
+    if (!userId) return;
+    Alert.alert(
+      'Supprimer votre compte ?',
+      'Votre compte, vos avis, vos photos et vos favoris seront effacés. Cette action est définitive.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Supprimer', style: 'destructive', onPress: () => supprimer(userId) },
+      ],
+    );
+  };
 
   return (
     <ScrollView
@@ -75,6 +104,19 @@ export default function EcranProfil() {
           <Pressable accessibilityRole="button" style={styles.ligne} onPress={() => supabase?.auth.signOut()}>
             <Ionicons name="log-out-outline" size={22} color={colors.danger} />
             <Text style={[styles.ligneTexte, { color: colors.danger, fontWeight: font.semibold }]}>Se déconnecter</Text>
+          </Pressable>
+        )}
+        {email && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: suppression }}
+            disabled={suppression}
+            style={styles.ligne}
+            onPress={confirmerSuppression}>
+            <Ionicons name="trash-outline" size={22} color={colors.danger} />
+            <Text style={[styles.ligneTexte, { color: colors.danger }]}>
+              {suppression ? 'Suppression…' : 'Supprimer mon compte'}
+            </Text>
           </Pressable>
         )}
       </View>

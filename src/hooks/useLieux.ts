@@ -1,24 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { chargerAvis, chargerLieu, chargerLieux } from '@/lib/donnees';
-import { distanceEnMetres, estOuvert, type Coordonnees } from '@/lib/format';
+import { distanceEnMetres, etatOuverture, type Coordonnees, type EtatOuverture } from '@/lib/format';
 import { useFiltres } from '@/state/filtres';
 import type { Avis, Lieu } from '@/types';
 
+import { useMaintenant } from './useMaintenant';
 import { usePosition } from './usePosition';
 
-export type LieuAvecDistance = Lieu & { distance: number; ouvert: boolean };
+export type LieuAvecDistance = Lieu & { distance: number; ouverture: EtatOuverture };
 
 /**
  * Lieux filtrés et triés autour de l'utilisateur.
  * Source : Supabase s'il est configuré, sinon les données factices.
- * Par défaut la recherche est centrée sur l'utilisateur ; `centreRecherche` la déplace (bouton « Rechercher dans cette zone »).
- * Les distances affichées restent mesurées depuis l'utilisateur.
+ * La recherche est centrée sur l'utilisateur, ou sur la zone choisie (carte ou ville) partagée entre les écrans.
+ * Les distances affichées sont mesurées depuis l'utilisateur, ou depuis la zone s'il a refusé la localisation.
  */
-export function useLieux(centreRecherche?: Coordonnees | null) {
+export function useLieux() {
   const { position, autorisee } = usePosition();
-  const centre = centreRecherche ?? position;
-  const { filtres, tri } = useFiltres();
+  const { filtres, tri, zone } = useFiltres();
+  const centre = zone?.centre ?? position;
+  const origine = autorisee === false ? centre : position;
   const [bruts, setBruts] = useState<Lieu[]>([]);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -44,16 +46,16 @@ export function useLieux(centreRecherche?: Coordonnees | null) {
     };
   }, [centre, filtres.distanceMaxKm]);
 
+  const maintenant = useMaintenant();
   const lieux = useMemo<LieuAvecDistance[]>(() => {
-    const maintenant = new Date();
     return bruts
-      .map((l) => ({ ...l, distance: distanceEnMetres(position, l), ouvert: estOuvert(l.horaires, maintenant) }))
+      .map((l) => ({ ...l, distance: distanceEnMetres(origine, l), ouverture: etatOuverture(l.horaires, maintenant) }))
       .filter(
         (l) =>
           distanceEnMetres(centre, l) <= filtres.distanceMaxKm * 1000 &&
           l.note_moyenne >= filtres.noteMin &&
           filtres.niveauxPrix.includes(l.niveau_prix) &&
-          (!filtres.ouvertMaintenant || l.ouvert) &&
+          (!filtres.ouvertMaintenant || l.ouverture.etat === 'ouvert') &&
           (!filtres.terrasse || l.terrasse) &&
           (!filtres.wifi || l.wifi) &&
           (!filtres.accessiblePmr || l.accessible_pmr),
@@ -63,7 +65,7 @@ export function useLieux(centreRecherche?: Coordonnees | null) {
         if (tri === 'prix') return a.niveau_prix - b.niveau_prix || a.distance - b.distance;
         return a.distance - b.distance;
       });
-  }, [bruts, centre, position, filtres, tri]);
+  }, [bruts, centre, origine, filtres, tri, maintenant]);
 
   return { lieux, position, centre, autorisee, chargement, erreur, nbRecus: bruts.length };
 }
@@ -79,13 +81,13 @@ export function useLieu(id: string | undefined) {
       return;
     }
     let annule = false;
-    Promise.all([chargerLieu(id), chargerAvis(id)])
-      .then(([l, a]) => {
-        if (annule) return;
-        setLieu(l);
-        setAvis(a);
-      })
+    chargerLieu(id)
+      .then((l) => !annule && setLieu(l))
       .catch(() => !annule && setLieu(null));
+    // Chargés à part : la fiche reste affichée même si les avis échouent.
+    chargerAvis(id)
+      .then((a) => !annule && setAvis(a))
+      .catch(() => !annule && setAvis([]));
     return () => {
       annule = true;
     };

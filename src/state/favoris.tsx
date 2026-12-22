@@ -11,6 +11,8 @@ type FavorisContexte = {
   favoris: string[];
   estFavori: (lieuId: string) => boolean;
   basculerFavori: (lieuId: string) => void;
+  /** Efface les favoris gardés sur le téléphone (compte supprimé). */
+  viderFavoris: () => void;
 };
 
 const Contexte = createContext<FavorisContexte | null>(null);
@@ -66,9 +68,11 @@ export function FavorisProvider({ children }: { children: ReactNode }) {
     [favoris, userId],
   );
 
+  const viderFavoris = useCallback(() => setFavoris([]), []);
+
   const valeur = useMemo<FavorisContexte>(
-    () => ({ favoris, estFavori: (id) => favoris.includes(id), basculerFavori }),
-    [favoris, basculerFavori],
+    () => ({ favoris, estFavori: (id) => favoris.includes(id), basculerFavori, viderFavoris }),
+    [favoris, basculerFavori, viderFavoris],
   );
 
   return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;

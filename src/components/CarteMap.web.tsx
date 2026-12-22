@@ -1,5 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, font } from '@/theme';
 
@@ -12,13 +11,14 @@ const DELTA = 0.03;
  * On dessine un plan simplifié où les lieux sont placés selon leur position, ce qui suffit
  * pour l'aperçu dans un navigateur.
  */
-export function CarteMap({ lieux, position, selectionId, onSelect }: CarteMapProps) {
+export function CarteMap({ lieux, position, selectionId, onSelect, cible }: CarteMapProps) {
+  const centre = cible ?? position;
   return (
     <View style={styles.fond} accessibilityLabel="Plan des lieux">
       <Text style={styles.note}>Aperçu web : la vraie carte est sur iOS et Android</Text>
       {lieux.map((l) => {
-        const x = 50 + ((l.longitude - position.longitude) / DELTA) * 100;
-        const y = 50 - ((l.latitude - position.latitude) / DELTA) * 100;
+        const x = 50 + ((l.longitude - centre.longitude) / DELTA) * 100;
+        const y = 50 - ((l.latitude - centre.latitude) / DELTA) * 100;
         if (x < 2 || x > 98 || y < 2 || y > 98) return null;
         const actif = l.id === selectionId;
         return (
@@ -32,7 +32,7 @@ export function CarteMap({ lieux, position, selectionId, onSelect }: CarteMapPro
               { left: `${x}%`, top: `${y}%`, backgroundColor: actif ? colors.accent : colors.ink },
               actif && { transform: [{ scale: 1.15 }] },
             ]}>
-            <Ionicons name="cafe-outline" size={18} color={colors.white} />
+            <Image source={require('../../assets/marqueur-chicha.png')} style={{ width: 24, height: 24 }} />
           </Pressable>
         );
       })}

@@ -45,6 +45,7 @@ export default function EcranMesAvis() {
               note={item.note}
               commentaire={item.commentaire}
               statut={item.statut}
+              photoUrl={item.photo_url}
             />
           )}
           contentContainerStyle={[styles.contenu, { paddingBottom: insets.bottom + 32 }]}
