@@ -46,4 +46,8 @@ export type Avis = {
   commentaire: string;
   statut: StatutAvis;
   cree_le: string;
+  /** Chemin de la photo dans le bucket `photos-avis` (migration 0004). */
+  photo?: string | null;
+  /** Lien temporaire pour afficher la photo. */
+  photo_url?: string;
 };

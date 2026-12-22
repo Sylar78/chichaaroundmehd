@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { colors, font, radius } from '@/theme';
 import type { StatutAvis } from '@/types';
@@ -16,11 +16,12 @@ type Props = {
   note: number;
   commentaire: string;
   statut?: StatutAvis;
+  photoUrl?: string;
   children?: ReactNode;
 };
 
 /** Un avis dans une liste (Mes avis, modération). */
-export function CarteAvis({ titre, sousTitre, note, commentaire, statut, children }: Props) {
+export function CarteAvis({ titre, sousTitre, note, commentaire, statut, photoUrl, children }: Props) {
   return (
     <View style={styles.carte}>
       <View style={styles.ligne}>
@@ -31,6 +32,7 @@ export function CarteAvis({ titre, sousTitre, note, commentaire, statut, childre
       </View>
       <Text style={styles.muet}>{sousTitre}</Text>
       <Text style={styles.texte}>{commentaire}</Text>
+      {photoUrl && <Image source={{ uri: photoUrl }} style={styles.photo} accessibilityLabel="Photo de l’avis" />}
       {statut && <Text style={[styles.statut, { color: STATUTS[statut].couleur }]}>{STATUTS[statut].libelle}</Text>}
       {children}
     </View>
@@ -44,4 +46,5 @@ const styles = StyleSheet.create({
   muet: { fontSize: 14, color: colors.inkMuted },
   texte: { fontSize: 15, color: colors.ink, lineHeight: 21 },
   statut: { fontSize: 14, fontWeight: font.bold },
+  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md },
 });

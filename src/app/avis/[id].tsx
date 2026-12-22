@@ -1,11 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouton } from '@/components/Bouton';
 import { useLieu } from '@/hooks/useLieux';
+import { deposerAvis, type PhotoChoisie } from '@/lib/donnees';
 import { supabase } from '@/lib/supabase';
 import { colors, font, radius } from '@/theme';
 
@@ -19,9 +32,27 @@ export default function EcranAvis() {
   const insets = useSafeAreaInsets();
   const [note, setNote] = useState(0);
   const [commentaire, setCommentaire] = useState('');
+  const [photo, setPhoto] = useState<(PhotoChoisie & { uri: string }) | null>(null);
   const [envoi, setEnvoi] = useState(false);
 
   const valide = note > 0 && commentaire.trim().length >= LONGUEUR_MIN;
+
+  const choisirPhoto = async () => {
+    try {
+      // `allowsEditing` et `quality` : l'image est recadrée et recompressée en JPEG, loin des 5 Mo autorisés.
+      const resultat = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.5,
+        base64: true,
+      });
+      const choisie = resultat.assets?.[0];
+      if (resultat.canceled || !choisie?.base64) return;
+      setPhoto({ uri: choisie.uri, base64: choisie.base64, type: choisie.mimeType ?? 'image/jpeg' });
+    } catch (e) {
+      Alert.alert('Photo indisponible', (e as Error).message);
+    }
+  };
 
   const publier = async () => {
     if (!lieu || !valide) return;
@@ -36,13 +67,19 @@ export default function EcranAvis() {
       return;
     }
     setEnvoi(true);
-    const { error } = await supabase
-      .from('avis')
-      .insert({ lieu_id: lieu.id, utilisateur_id: data.user.id, note, commentaire: commentaire.trim() });
-    setEnvoi(false);
-    if (error) {
-      Alert.alert('Envoi impossible', error.code === '23505' ? 'Vous avez déjà donné votre avis sur ce lieu.' : error.message);
+    try {
+      await deposerAvis({
+        lieuId: lieu.id,
+        utilisateurId: data.user.id,
+        note,
+        commentaire: commentaire.trim(),
+        photo,
+      });
+    } catch (e) {
+      Alert.alert('Envoi impossible', (e as Error).message);
       return;
+    } finally {
+      setEnvoi(false);
     }
     Alert.alert('Merci !', 'Votre avis sera visible après vérification.');
     router.back();
@@ -57,7 +94,7 @@ export default function EcranAvis() {
         <Text style={styles.nomLieu}>{lieu?.nom}</Text>
       </View>
 
-      <View style={styles.contenu}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.contenu} keyboardShouldPersistTaps="handled">
         <Text style={styles.titre} accessibilityRole="header">
           Comment s’est passée votre visite ?
         </Text>
@@ -99,7 +136,19 @@ export default function EcranAvis() {
             compte.
           </Text>
         </View>
-      </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitre}>Photo (facultative)</Text>
+          {photo ? (
+            <View style={{ gap: 10 }}>
+              <Image source={{ uri: photo.uri }} style={styles.apercu} accessibilityLabel="Photo jointe" />
+              <Bouton label="Retirer la photo" variante="doux" icone="trash-outline" onPress={() => setPhoto(null)} />
+            </View>
+          ) : (
+            <Bouton label="Ajouter une photo" variante="contour" icone="image-outline" onPress={choisirPhoto} />
+          )}
+        </View>
+      </ScrollView>
 
       <View style={[styles.pied, { paddingBottom: insets.bottom + 14 }]}>
         <Bouton label={envoi ? 'Envoi…' : 'Publier mon avis'} desactive={!valide || envoi} onPress={publier} />
@@ -120,7 +169,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   nomLieu: { fontSize: 15, fontWeight: font.semibold, color: colors.inkMuted },
-  contenu: { flex: 1, padding: 16, gap: 28 },
+  contenu: { padding: 16, gap: 28 },
+  apercu: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.lg },
   titre: { fontSize: 30, fontWeight: font.heavy, color: colors.ink, letterSpacing: -0.5, lineHeight: 36 },
   section: { gap: 12 },
   sectionTitre: { fontSize: 17, fontWeight: font.heavy, color: colors.ink },
