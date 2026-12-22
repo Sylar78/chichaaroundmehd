@@ -19,8 +19,8 @@ const TRIS: { id: Tri; label: string }[] = [
 /** Écran 2 : liste triable des lieux. */
 export default function EcranListe() {
   const insets = useSafeAreaInsets();
-  const { lieux, position, erreur, nbRecus } = useLieux();
-  const { filtres, tri, setTri } = useFiltres();
+  const { lieux, centre, erreur, nbRecus } = useLieux();
+  const { filtres, tri, setTri, zone, setZone } = useFiltres();
 
   return (
     <FlatList
@@ -33,9 +33,14 @@ export default function EcranListe() {
       ListHeaderComponent={
         <View style={styles.entete}>
           <View style={styles.ligne}>
-            <View>
+            <View style={{ flexShrink: 1 }}>
               <Text style={styles.sousTitre}>Autour de</Text>
-              <Text style={styles.lieu}>Ma position</Text>
+              <Text style={styles.lieu}>{zone ? (zone.nom ?? 'La zone choisie sur la carte') : 'Ma position'}</Text>
+              {zone && (
+                <Pressable accessibilityRole="button" onPress={() => setZone(null)} hitSlop={8}>
+                  <Text style={styles.retourPosition}>Revenir à ma position</Text>
+                </Pressable>
+              )}
             </View>
             <Pressable
               accessibilityRole="button"
@@ -56,7 +61,7 @@ export default function EcranListe() {
         </View>
       }
       ListEmptyComponent={
-        <MessageVide erreur={erreur} nbRecus={nbRecus} distanceMaxKm={filtres.distanceMaxKm} position={position} />
+        <MessageVide erreur={erreur} nbRecus={nbRecus} distanceMaxKm={filtres.distanceMaxKm} position={centre} dansZone={!!zone} />
       }
     />
   );
@@ -69,6 +74,7 @@ const styles = StyleSheet.create({
   ligne: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   sousTitre: { fontSize: 13, fontWeight: font.semibold, color: colors.inkMuted },
   lieu: { fontSize: 17, fontWeight: font.bold, color: colors.ink },
+  retourPosition: { fontSize: 14, color: colors.ink, textDecorationLine: 'underline', paddingTop: 2 },
   boutonFiltres: {
     width: 44,
     height: 44,

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CarteLieu } from '@/components/CarteLieu';
@@ -10,25 +10,46 @@ import { MessageVide } from '@/components/MessageVide';
 import { Pastille } from '@/components/Pastille';
 import { useLieux } from '@/hooks/useLieux';
 import type { Coordonnees } from '@/lib/format';
+import { geocoder } from '@/lib/geocodage';
 import { useFiltres } from '@/state/filtres';
 import { colors, font, radius, shadow } from '@/theme';
 
 /** Écran 1 : carte des lieux autour de l'utilisateur. */
 export default function EcranCarte() {
   const insets = useSafeAreaInsets();
-  // Zone cherchée : `null` = autour de l'utilisateur. `zoneVisee` = centre où la carte a été déplacée, en attente d'un appui sur le bouton.
-  const [zoneCherchee, setZoneCherchee] = useState<Coordonnees | null>(null);
+  // `zoneVisee` = centre où la carte a été déplacée, en attente d'un appui sur « Rechercher dans cette zone ».
   const [zoneVisee, setZoneVisee] = useState<Coordonnees | null>(null);
-  const { lieux, position, centre, erreur, nbRecus, chargement } = useLieux(zoneCherchee);
-  const { filtres, setFiltres, tri, setTri } = useFiltres();
+  const { lieux, position, centre, erreur, nbRecus, chargement } = useLieux();
+  const { filtres, setFiltres, tri, setTri, zone, setZone } = useFiltres();
   const [recherche, setRecherche] = useState('');
   const [selectionId, setSelectionId] = useState<string | null>(null);
   const [recentrerCle, setRecentrerCle] = useState(0);
 
-  const visibles = useMemo(
-    () => lieux.filter((l) => l.nom.toLowerCase().includes(recherche.trim().toLowerCase())),
-    [lieux, recherche],
-  );
+  const saisie = recherche.trim();
+  const visibles = useMemo(() => {
+    const cherche = saisie.toLowerCase();
+    return lieux.filter((l) => `${l.nom} ${l.adresse} ${l.ville}`.toLowerCase().includes(cherche));
+  }, [lieux, saisie]);
+
+  /** Déplace la recherche sur la ville, le quartier ou l'adresse saisie. */
+  const chercherEndroit = async () => {
+    const nom = saisie;
+    if (nom.length < 2) return;
+    Keyboard.dismiss();
+    try {
+      const endroit = await geocoder(nom);
+      if (!endroit) {
+        Alert.alert('Endroit introuvable', `Aucune ville ni aucun quartier trouvé pour « ${nom} ».`);
+        return;
+      }
+      setZone({ centre: endroit, nom });
+      setZoneVisee(null);
+      setSelectionId(null);
+      setRecherche('');
+    } catch (e) {
+      Alert.alert('Recherche impossible', (e as Error).message);
+    }
+  };
   const selection = visibles.find((l) => l.id === selectionId) ?? visibles[0];
 
   return (
@@ -39,6 +60,7 @@ export default function EcranCarte() {
         selectionId={selection?.id}
         onSelect={setSelectionId}
         recentrerCle={recentrerCle}
+        cible={zone?.nom ? zone.centre : undefined}
         onZoneDeplacee={setZoneVisee}
       />
 
@@ -48,13 +70,28 @@ export default function EcranCarte() {
           <TextInput
             value={recherche}
             onChangeText={setRecherche}
-            placeholder="Rechercher un lieu, un quartier"
+            placeholder="Un lieu, une ville, un quartier"
             placeholderTextColor={colors.inkMuted}
             style={styles.champ}
-            accessibilityLabel="Rechercher un lieu"
+            accessibilityLabel="Rechercher un lieu, une ville ou un quartier"
             returnKeyType="search"
+            // Un nom de chicha trouvé filtre la liste ; sinon la saisie est traitée comme un endroit.
+            onSubmitEditing={() => visibles.length === 0 && chercherEndroit()}
           />
+          {recherche !== '' && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Effacer" hitSlop={12} onPress={() => setRecherche('')}>
+              <Ionicons name="close-circle" size={20} color={colors.inkMuted} />
+            </Pressable>
+          )}
         </View>
+        {saisie.length >= 2 && (
+          <Pressable accessibilityRole="button" onPress={chercherEndroit} style={styles.suggestion}>
+            <Ionicons name="location-outline" size={18} color={colors.accent} />
+            <Text style={styles.texteZone} numberOfLines={1}>
+              Chercher autour de « {saisie} »
+            </Text>
+          </Pressable>
+        )}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pastilles}>
           <Pastille label="Filtres" actif onPress={() => router.push('/filtres')} />
           <Pastille
@@ -68,13 +105,13 @@ export default function EcranCarte() {
         </ScrollView>
       </View>
 
-      {zoneVisee && (
+      {zoneVisee && saisie.length < 2 && (
         <View style={[styles.zone, { top: insets.top + 124 }]} pointerEvents="box-none">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Rechercher dans cette zone"
             onPress={() => {
-              setZoneCherchee(zoneVisee);
+              setZone({ centre: zoneVisee });
               setZoneVisee(null);
               setSelectionId(null);
             }}
@@ -90,7 +127,7 @@ export default function EcranCarte() {
         accessibilityLabel="Me recentrer"
         onPress={() => {
           // Revenir à sa position, c'est aussi chercher de nouveau autour de soi.
-          setZoneCherchee(null);
+          setZone(null);
           setZoneVisee(null);
           setRecentrerCle((c) => c + 1);
         }}
@@ -101,8 +138,10 @@ export default function EcranCarte() {
       <View style={[styles.panneau, { paddingBottom: insets.bottom + 96 }]}>
         <View style={styles.poignee} />
         <View style={styles.enTete}>
-          <Text style={styles.titre} accessibilityRole="header">
-            {chargement ? 'Recherche…' : `${visibles.length} lieu${visibles.length > 1 ? 'x' : ''} ${zoneCherchee ? 'dans cette zone' : 'à proximité'}`}
+          <Text style={styles.titre} accessibilityRole="header" numberOfLines={1}>
+            {chargement
+              ? 'Recherche…'
+              : `${visibles.length} lieu${visibles.length > 1 ? 'x' : ''} ${zone?.nom ? `près de ${zone.nom}` : zone ? 'dans cette zone' : 'à proximité'}`}
           </Text>
           <Link href="/liste" style={styles.lien}>
             Tout voir
@@ -111,7 +150,7 @@ export default function EcranCarte() {
         {selection ? (
           <CarteLieu lieu={selection} variante="compacte" />
         ) : (
-          <MessageVide erreur={erreur} nbRecus={nbRecus} distanceMaxKm={filtres.distanceMaxKm} position={centre} dansZone={!!zoneCherchee} />
+          <MessageVide erreur={erreur} nbRecus={nbRecus} distanceMaxKm={filtres.distanceMaxKm} position={centre} dansZone={!!zone} />
         )}
       </View>
     </View>
@@ -133,6 +172,16 @@ const styles = StyleSheet.create({
   },
   champ: { flex: 1, fontSize: 16, color: colors.ink },
   pastilles: { gap: 8, paddingVertical: 4 },
+  suggestion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    backgroundColor: colors.white,
+    ...shadow.soft,
+  },
   zone: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   boutonZone: {
     flexDirection: 'row',
@@ -144,7 +193,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     ...shadow.soft,
   },
-  texteZone: { fontSize: 15, fontWeight: font.semibold, color: colors.accent },
+  texteZone: { flexShrink: 1, fontSize: 15, fontWeight: font.semibold, color: colors.accent },
   recentrer: {
     position: 'absolute',
     right: 16,
@@ -171,8 +220,8 @@ const styles = StyleSheet.create({
     ...shadow.floating,
   },
   poignee: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.border },
-  enTete: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  titre: { fontSize: 20, fontWeight: font.heavy, color: colors.ink },
+  enTete: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
+  titre: { flexShrink: 1, fontSize: 20, fontWeight: font.heavy, color: colors.ink },
   lien: { fontSize: 14, fontWeight: font.semibold, color: colors.ink, textDecorationLine: 'underline' },
   vide: { fontSize: 15, color: colors.inkMuted, paddingVertical: 24, textAlign: 'center' },
 });

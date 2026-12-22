@@ -13,13 +13,14 @@ export type LieuAvecDistance = Lieu & { distance: number; ouverture: EtatOuvertu
 /**
  * Lieux filtrés et triés autour de l'utilisateur.
  * Source : Supabase s'il est configuré, sinon les données factices.
- * Par défaut la recherche est centrée sur l'utilisateur ; `centreRecherche` la déplace (bouton « Rechercher dans cette zone »).
- * Les distances affichées restent mesurées depuis l'utilisateur.
+ * La recherche est centrée sur l'utilisateur, ou sur la zone choisie (carte ou ville) partagée entre les écrans.
+ * Les distances affichées sont mesurées depuis l'utilisateur, ou depuis la zone s'il a refusé la localisation.
  */
-export function useLieux(centreRecherche?: Coordonnees | null) {
+export function useLieux() {
   const { position, autorisee } = usePosition();
-  const centre = centreRecherche ?? position;
-  const { filtres, tri } = useFiltres();
+  const { filtres, tri, zone } = useFiltres();
+  const centre = zone?.centre ?? position;
+  const origine = autorisee === false ? centre : position;
   const [bruts, setBruts] = useState<Lieu[]>([]);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -48,7 +49,7 @@ export function useLieux(centreRecherche?: Coordonnees | null) {
   const maintenant = useMaintenant();
   const lieux = useMemo<LieuAvecDistance[]>(() => {
     return bruts
-      .map((l) => ({ ...l, distance: distanceEnMetres(position, l), ouverture: etatOuverture(l.horaires, maintenant) }))
+      .map((l) => ({ ...l, distance: distanceEnMetres(origine, l), ouverture: etatOuverture(l.horaires, maintenant) }))
       .filter(
         (l) =>
           distanceEnMetres(centre, l) <= filtres.distanceMaxKm * 1000 &&
@@ -64,7 +65,7 @@ export function useLieux(centreRecherche?: Coordonnees | null) {
         if (tri === 'prix') return a.niveau_prix - b.niveau_prix || a.distance - b.distance;
         return a.distance - b.distance;
       });
-  }, [bruts, centre, position, filtres, tri, maintenant]);
+  }, [bruts, centre, origine, filtres, tri, maintenant]);
 
   return { lieux, position, centre, autorisee, chargement, erreur, nbRecus: bruts.length };
 }
