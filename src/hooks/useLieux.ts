@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { chargerAvis, chargerLieu, chargerLieux } from '@/lib/donnees';
+import { chargerAvis, chargerLieu, chargerLieux, lieuConnu } from '@/lib/donnees';
 import { distanceEnMetres, etatOuverture, type Coordonnees, type EtatOuverture } from '@/lib/format';
 import { useFiltres } from '@/state/filtres';
 import type { Avis, Lieu } from '@/types';
@@ -70,10 +70,16 @@ export function useLieux() {
   return { lieux, position, centre, autorisee, chargement, erreur, nbRecus: bruts.length };
 }
 
-/** Un lieu et ses avis publiés. `lieu` vaut `undefined` pendant le chargement, `null` s'il n'existe pas. */
+/**
+ * Un lieu et ses avis publiés. `lieu` vaut `undefined` pendant le chargement, `null` s'il n'existe pas
+ * ou si le chargement échoue (`erreur` dit alors pourquoi).
+ */
 export function useLieu(id: string | undefined) {
-  const [lieu, setLieu] = useState<Lieu | null | undefined>(undefined);
+  // Venant de la carte ou de la liste, le lieu est déjà connu : la fiche s'affiche sans attendre.
+  const [lieu, setLieu] = useState<Lieu | null | undefined>(() => lieuConnu(id));
   const [avis, setAvis] = useState<Avis[]>([]);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [essai, setEssai] = useState(0);
 
   useEffect(() => {
     if (!id) {
@@ -81,9 +87,15 @@ export function useLieu(id: string | undefined) {
       return;
     }
     let annule = false;
+    setErreur(null);
+    setLieu(lieuConnu(id));
     chargerLieu(id)
       .then((l) => !annule && setLieu(l))
-      .catch(() => !annule && setLieu(null));
+      .catch((e: Error) => {
+        if (annule) return;
+        setErreur(e.message);
+        setLieu((actuel) => actuel ?? null);
+      });
     // Chargés à part : la fiche reste affichée même si les avis échouent.
     chargerAvis(id)
       .then((a) => !annule && setAvis(a))
@@ -91,7 +103,8 @@ export function useLieu(id: string | undefined) {
     return () => {
       annule = true;
     };
-  }, [id]);
+  }, [id, essai]);
 
-  return { lieu, avis };
+  const recharger = useCallback(() => setEssai((n) => n + 1), []);
+  return { lieu, avis, erreur, recharger };
 }

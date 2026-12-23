@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -18,7 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouton } from '@/components/Bouton';
 import { useLieu } from '@/hooks/useLieux';
-import { deposerAvis, type PhotoChoisie } from '@/lib/donnees';
+import { deposerAvis } from '@/lib/donnees';
+import { choisirPhoto, type PhotoAvecApercu } from '@/lib/photo';
 import { supabase } from '@/lib/supabase';
 import { colors, font, radius } from '@/theme';
 
@@ -32,27 +32,15 @@ export default function EcranAvis() {
   const insets = useSafeAreaInsets();
   const [note, setNote] = useState(0);
   const [commentaire, setCommentaire] = useState('');
-  const [photo, setPhoto] = useState<(PhotoChoisie & { uri: string }) | null>(null);
+  const [photo, setPhoto] = useState<PhotoAvecApercu | null>(null);
   const [envoi, setEnvoi] = useState(false);
 
   const valide = note > 0 && commentaire.trim().length >= LONGUEUR_MIN;
 
-  const choisirPhoto = async () => {
-    try {
-      // `allowsEditing` et `quality` : l'image est recadrée et recompressée en JPEG, loin des 5 Mo autorisés.
-      const resultat = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        quality: 0.5,
-        base64: true,
-      });
-      const choisie = resultat.assets?.[0];
-      if (resultat.canceled || !choisie?.base64) return;
-      setPhoto({ uri: choisie.uri, base64: choisie.base64, type: choisie.mimeType ?? 'image/jpeg' });
-    } catch (e) {
-      Alert.alert('Photo indisponible', (e as Error).message);
-    }
-  };
+  const ajouterPhoto = () =>
+    choisirPhoto()
+      .then((p) => p && setPhoto(p))
+      .catch((e: Error) => Alert.alert('Photo indisponible', e.message));
 
   const publier = async () => {
     if (!lieu || !valide) return;
@@ -145,7 +133,7 @@ export default function EcranAvis() {
               <Bouton label="Retirer la photo" variante="doux" icone="trash-outline" onPress={() => setPhoto(null)} />
             </View>
           ) : (
-            <Bouton label="Ajouter une photo" variante="contour" icone="image-outline" onPress={choisirPhoto} />
+            <Bouton label="Ajouter une photo" variante="contour" icone="image-outline" onPress={ajouterPhoto} />
           )}
         </View>
       </ScrollView>

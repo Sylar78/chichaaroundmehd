@@ -10,6 +10,18 @@ export const CHAMPS_GOOGLE = [
   'places.priceLevel',
   'places.regularOpeningHours.periods',
   'places.businessStatus',
+  'places.websiteUri',
+  'places.outdoorSeating',
+  'places.reservable',
+  'places.liveMusic',
+  'places.goodForWatchingSports',
+  'places.servesLunch',
+  'places.servesDinner',
+  'places.servesDessert',
+  'places.servesCocktails',
+  'places.accessibilityOptions',
+  'places.parkingOptions',
+  'places.paymentOptions',
   'nextPageToken',
 ].join(',');
 
@@ -35,6 +47,51 @@ export function convertirHoraires(periods = []) {
 
 function composant(place, type) {
   return place.addressComponents?.find((c) => c.types?.includes(type))?.longText;
+}
+
+const cles = (paires) => paires.filter(([, vrai]) => vrai).map(([cle]) => cle);
+
+/** Informations de la fiche que Google connaît parfois. Ce qu'il ignore reste vide. */
+export function convertirFiche(place) {
+  const paiement = place.paymentOptions ?? {};
+  const instagram = place.websiteUri?.match(/instagram\.com\/([A-Za-z0-9._]{1,30})/i)?.[1] ?? null;
+  return {
+    terrasse: place.outdoorSeating === true,
+    accessible_pmr: place.accessibilityOptions?.wheelchairAccessibleEntrance === true,
+    ambiances: cles([
+      ['musique', place.liveMusic],
+      ['match', place.goodForWatchingSports],
+    ]),
+    services: cles([
+      ['cocktails', place.servesCocktails],
+      ['restauration', place.servesLunch || place.servesDinner],
+      ['desserts', place.servesDessert],
+      ['reservation', place.reservable],
+      ['parking', Object.values(place.parkingOptions ?? {}).some(Boolean)],
+    ]),
+    paiements: cles([
+      ['carte', paiement.acceptsCreditCards || paiement.acceptsDebitCards],
+      ['sans_contact', paiement.acceptsNfc],
+      ['especes', paiement.acceptsCashOnly],
+    ]),
+    site_web: instagram || !/^https?:\/\//i.test(place.websiteUri ?? '') || place.websiteUri.length > 500 ? null : place.websiteUri,
+    instagram,
+  };
+}
+
+/**
+ * Complète la fiche sans écraser ce qui existe : une fiche validée par un modérateur garde ses informations,
+ * et ailleurs seuls les champs vides sont remplis.
+ */
+export function completerFiche(fiche, existante) {
+  if (!existante) return fiche;
+  const vide = (v) => v === null || v === false || (Array.isArray(v) && v.length === 0);
+  return Object.fromEntries(
+    Object.entries(fiche).map(([cle, v]) => [
+      cle,
+      existante.verifie_le || !vide(existante[cle]) ? existante[cle] : v,
+    ]),
+  );
 }
 
 /** Un résultat Google → ligne de la table `lieux` (sans id ni note, gérés par la base). */
