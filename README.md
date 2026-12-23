@@ -44,7 +44,7 @@ npm run import:places -- --lat 48.8606 --lng 2.3776 --rayon 5 --dry-run
 npm run import:places -- --lat 48.8606 --lng 2.3776 --rayon 5
 ```
 
-Le script récupère le nom, l'adresse, la position, le téléphone, le niveau de prix et les horaires. Les prix détaillés et les photos restent à saisir. Chaque requête Google est facturée : 3 recherches de 1 à 3 pages par lancement.
+Le script récupère le nom, l'adresse, la position, le téléphone, le niveau de prix, les horaires et, quand Google les connaît, la terrasse, les services, les paiements et le site. Les prix détaillés, les saveurs et les photos viennent des membres (« Compléter cette fiche »). Une fiche déjà complétée n'est pas écrasée. Chaque requête Google est facturée : 3 recherches de 1 à 3 pages par lancement.
 
 Les conditions d'utilisation de Google Maps Platform limitent le stockage durable des données Places (seul l'identifiant `place_id` peut être conservé sans limite). Avant une mise en production, vérifier ces conditions et prévoir de relancer l'import régulièrement ou de compléter les fiches avec des données propres.
 
@@ -57,13 +57,14 @@ Les maquettes de référence sont dans l'artifact Claude Design « Chicha Around
 | Carte avec marqueurs et panneau du lieu sélectionné | `src/app/(onglets)/index.tsx` |
 | Liste triable (distance, note, prix) | `src/app/(onglets)/liste.tsx` |
 | Profil et favoris | `src/app/(onglets)/profil.tsx` |
-| Fiche du lieu (prix, horaires, adresse, avis) | `src/app/lieu/[id].tsx` |
+| Fiche du lieu, en une page avec onglets (menu, avis, localisation, détails) | `src/app/lieu/[id].tsx` |
+| Compléter une fiche (modale) | `src/app/completer/[id].tsx` |
 | Filtres (modale) | `src/app/filtres.tsx` |
 | Déposer un avis (modale) | `src/app/avis/[id].tsx` |
 | Connexion / inscription par e-mail | `src/app/connexion.tsx` |
 | Favoris | `src/app/favoris.tsx` |
 | Mes avis et leur statut de vérification | `src/app/mes-avis.tsx` |
-| Modération des avis (modérateurs seulement) | `src/app/moderation.tsx` |
+| Modération des avis et des fiches (modérateurs seulement) | `src/app/moderation.tsx` |
 
 ## Base de données
 
@@ -72,6 +73,7 @@ Les maquettes de référence sont dans l'artifact Claude Design « Chicha Around
 - `utilisateurs` : profil public, créé automatiquement à l'inscription, avec la confirmation de majorité et un rôle (`membre` ou `moderateur`).
 - `lieux` : coordonnées, niveau de prix, horaires et prix (JSON), équipements, note moyenne recalculée automatiquement.
 - `avis` : note de 1 à 5 et commentaire, avec un statut de modération (`en_attente`, `publie`, `rejete`).
+- `propositions_lieu` : informations proposées par les membres pour une fiche, reportées sur `lieux` quand un modérateur les accepte.
 - `favoris` : lieux favoris de chaque membre. Les favoris sont aussi gardés sur le téléphone et envoyés au compte à la connexion.
 
 Contre les faux avis : un seul avis par compte et par lieu, signalement par les membres (à 3 signalements, l'avis repasse en modération), compte majeur obligatoire, publication seulement après modération, et la note moyenne ne compte que les avis publiés. Les règles d'accès (RLS) sont activées sur toutes les tables.
@@ -83,7 +85,7 @@ update public.utilisateurs set role = 'moderateur'
 where id = (select id from auth.users where email = 'vous@exemple.fr');
 ```
 
-L'écran « Modération des avis » apparaît alors dans son profil.
+L'écran « Modération » apparaît alors dans son profil.
 
 ## Déploiement
 
@@ -91,8 +93,7 @@ Le workflow GitHub Actions `Déploiement` construit l'app avec EAS et l'envoie �
 
 ## Prochaines étapes
 
-1. Photos des lieux (Supabase Storage) et saisie des prix détaillés.
-2. Passage à Mapbox si on veut une carte personnalisée (build de développement EAS).
+1. Passage à Mapbox si on veut une carte personnalisée (build de développement EAS).
 
 ## Points d'attention
 

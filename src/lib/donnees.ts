@@ -1,18 +1,57 @@
 import { avisFactices, lieuxFactices } from '@/data/lieux';
 import type { Avis, Lieu } from '@/types';
 
+import type { DonneesFiche } from './fiche';
 import type { Coordonnees } from './format';
 import { supabase } from './supabase';
-
-const COLONNES_LIEU =
-  'id, nom, adresse, ville, latitude, longitude, telephone, niveau_prix, note_moyenne, nombre_avis, photos, horaires, prix, terrasse, wifi, accessible_pmr';
 
 /** Un degré de latitude ≈ 111 km. */
 const KM_PAR_DEGRE = 111;
 
-function normaliserLieu(brut: Record<string, unknown>): Lieu {
-  // numeric(2,1) arrive en chaîne depuis PostgREST.
-  return { ...(brut as Lieu), note_moyenne: Number(brut.note_moyenne) };
+const FICHE_VIDE = {
+  salle: false,
+  saveurs: [],
+  ambiances: [],
+  services: [],
+  paiements: [],
+  tabac: null,
+  acces: null,
+  site_web: null,
+  reservation_url: null,
+  instagram: null,
+  verifie_le: null,
+};
+
+const BUCKET_PHOTOS_LIEUX = 'photos-lieux';
+
+/** Derniers lieux chargés : la fiche s'ouvre tout de suite, et reste lisible si le réseau coupe. */
+const lieuxConnus = new Map<string, Lieu>();
+
+export function lieuConnu(id: string | undefined): Lieu | undefined {
+  return id ? lieuxConnus.get(id) : undefined;
+}
+
+/** Lignes de la table `lieux` → lieux de l'app, avec des liens temporaires (1 h) vers les photos déposées. */
+async function versLieux(lignes: Record<string, unknown>[]): Promise<Lieu[]> {
+  const lieux = lignes.map(
+    // `FICHE_VIDE` : l'app reste utilisable si la migration 0006 n'est pas encore passée.
+    // numeric(2,1) arrive en chaîne depuis PostgREST.
+    (brut) => ({ ...FICHE_VIDE, ...(brut as unknown as Lieu), note_moyenne: Number(brut.note_moyenne) }),
+  );
+  const estLien = (photo: string) => /^https?:/.test(photo);
+  const chemins = lieux.flatMap((l) => l.photos.filter((p) => !estLien(p)));
+  const liens = await liensPhotos(BUCKET_PHOTOS_LIEUX, chemins);
+  for (const l of lieux) {
+    l.photos = l.photos.flatMap((p) => (estLien(p) ? [p] : (liens.get(p) ?? [])));
+    lieuxConnus.set(l.id, l);
+  }
+  return lieux;
+}
+
+async function liensPhotos(bucket: string, chemins: string[]): Promise<Map<string | null, string>> {
+  if (!supabase || chemins.length === 0) return new Map();
+  const { data } = await supabase.storage.from(bucket).createSignedUrls(chemins, 3600);
+  return new Map((data ?? []).flatMap((d) => (d.signedUrl ? [[d.path, d.signedUrl] as const] : [])));
 }
 
 /**
@@ -25,21 +64,21 @@ export async function chargerLieux(centre: Coordonnees, rayonKm: number): Promis
   const dLon = rayonKm / (KM_PAR_DEGRE * Math.cos((centre.latitude * Math.PI) / 180));
   const { data, error } = await supabase
     .from('lieux')
-    .select(COLONNES_LIEU)
+    .select('*')
     .gte('latitude', centre.latitude - dLat)
     .lte('latitude', centre.latitude + dLat)
     .gte('longitude', centre.longitude - dLon)
     .lte('longitude', centre.longitude + dLon)
     .limit(200);
   if (error) throw error;
-  return (data ?? []).map(normaliserLieu);
+  return versLieux(data ?? []);
 }
 
 export async function chargerLieu(id: string): Promise<Lieu | null> {
   if (!supabase) return lieuxFactices.find((l) => l.id === id) ?? null;
-  const { data, error } = await supabase.from('lieux').select(COLONNES_LIEU).eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('lieux').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
-  return data ? normaliserLieu(data) : null;
+  return data ? (await versLieux([data]))[0] : null;
 }
 
 const BUCKET_PHOTOS = 'photos-avis';
@@ -52,10 +91,8 @@ function pseudoAuteur(brut: unknown): string {
 /** Ajoute aux avis un lien temporaire (1 h) vers leur photo. Sans lien, l'avis s'affiche sans photo. */
 async function avecPhotos<T extends Avis>(avis: T[]): Promise<T[]> {
   const chemins = avis.flatMap((a) => (a.photo ? [a.photo] : []));
-  if (!supabase || chemins.length === 0) return avis;
-  const { data } = await supabase.storage.from(BUCKET_PHOTOS).createSignedUrls(chemins, 3600);
-  const liens = new Map((data ?? []).map((d) => [d.path, d.signedUrl]));
-  return avis.map((a) => (a.photo ? { ...a, photo_url: liens.get(a.photo) || undefined } : a));
+  const liens = await liensPhotos(BUCKET_PHOTOS, chemins);
+  return avis.map((a) => (a.photo ? { ...a, photo_url: liens.get(a.photo) } : a));
 }
 
 /** Avis publiés d'un lieu, du plus récent au plus ancien. */
@@ -83,17 +120,20 @@ export type NouvelAvis = {
   photo?: PhotoChoisie | null;
 };
 
+/** Range la photo dans le dossier du membre et renvoie son chemin. */
+async function envoyerPhoto(bucket: string, utilisateurId: string, lieuId: string, photo: PhotoChoisie): Promise<string> {
+  const extension = photo.type.split('/')[1] ?? 'jpeg';
+  const chemin = `${utilisateurId}/${lieuId}-${Date.now()}.${extension}`;
+  const octets = Uint8Array.from(atob(photo.base64), (c) => c.charCodeAt(0));
+  const { error } = await supabase!.storage.from(bucket).upload(chemin, octets, { contentType: photo.type });
+  if (error) throw new Error(`Envoi de la photo impossible : ${error.message}`);
+  return chemin;
+}
+
 /** Envoie la photo éventuelle puis l'avis, qui part en attente de modération. */
 export async function deposerAvis({ lieuId, utilisateurId, note, commentaire, photo }: NouvelAvis): Promise<void> {
   if (!supabase) return;
-  let chemin: string | null = null;
-  if (photo) {
-    const extension = photo.type.split('/')[1] ?? 'jpeg';
-    chemin = `${utilisateurId}/${lieuId}-${Date.now()}.${extension}`;
-    const octets = Uint8Array.from(atob(photo.base64), (c) => c.charCodeAt(0));
-    const { error } = await supabase.storage.from(BUCKET_PHOTOS).upload(chemin, octets, { contentType: photo.type });
-    if (error) throw new Error(`Envoi de la photo impossible : ${error.message}`);
-  }
+  const chemin = photo ? await envoyerPhoto(BUCKET_PHOTOS, utilisateurId, lieuId, photo) : null;
   const { error } = await supabase.from('avis').insert({
     lieu_id: lieuId,
     utilisateur_id: utilisateurId,
@@ -114,9 +154,9 @@ export async function deposerAvis({ lieuId, utilisateurId, note, commentaire, ph
 export async function chargerLieuxParIds(ids: string[]): Promise<Lieu[]> {
   if (ids.length === 0) return [];
   if (!supabase) return lieuxFactices.filter((l) => ids.includes(l.id));
-  const { data, error } = await supabase.from('lieux').select(COLONNES_LIEU).in('id', ids);
+  const { data, error } = await supabase.from('lieux').select('*').in('id', ids);
   if (error) throw error;
-  return (data ?? []).map(normaliserLieu);
+  return versLieux(data ?? []);
 }
 
 export type AvisAvecLieu = Avis & { nom_lieu: string };
@@ -190,18 +230,80 @@ export async function signalerAvis(avisId: string, utilisateurId: string, motif:
 /** Supprime définitivement le compte du membre connecté, avec ses photos, avis et favoris. */
 export async function supprimerMonCompte(utilisateurId: string): Promise<void> {
   if (!supabase) return;
-  const photos = supabase.storage.from(BUCKET_PHOTOS);
   // Les photos d'abord : Supabase refuse de supprimer un compte qui possède encore des fichiers.
-  for (;;) {
-    const { data, error } = await photos.list(utilisateurId, { limit: 100 });
-    if (error) throw error;
-    if (!data?.length) break;
-    const { data: retirees, error: refus } = await photos.remove(data.map((f) => `${utilisateurId}/${f.name}`));
-    if (refus) throw refus;
-    if (!retirees?.length) throw new Error('Vos photos n’ont pas pu être retirées.');
+  for (const bucket of [BUCKET_PHOTOS, BUCKET_PHOTOS_LIEUX]) {
+    const photos = supabase.storage.from(bucket);
+    for (;;) {
+      const { data, error } = await photos.list(utilisateurId, { limit: 100 });
+      if (error) throw error;
+      if (!data?.length) break;
+      const { data: retirees, error: refus } = await photos.remove(data.map((f) => `${utilisateurId}/${f.name}`));
+      if (refus) throw refus;
+      if (!retirees?.length) throw new Error('Vos photos n’ont pas pu être retirées.');
+    }
   }
   const { error } = await supabase.rpc('supprimer_mon_compte');
   if (error) throw error;
   // `local` : le compte n'existe plus, il n'y a pas de session à fermer côté serveur.
   await supabase.auth.signOut({ scope: 'local' });
+}
+
+/** Propose des informations pour la fiche d'un lieu ; un modérateur les valide avant publication. */
+export async function proposerInfos(
+  lieuId: string,
+  utilisateurId: string,
+  donnees: DonneesFiche,
+  photo: PhotoChoisie | null,
+): Promise<void> {
+  if (!supabase) return;
+  const chemin = photo ? await envoyerPhoto(BUCKET_PHOTOS_LIEUX, utilisateurId, lieuId, photo) : null;
+  const { error } = await supabase
+    .from('propositions_lieu')
+    .insert({ lieu_id: lieuId, utilisateur_id: utilisateurId, donnees, photo: chemin });
+  if (!error) return;
+  if (chemin) await supabase.storage.from(BUCKET_PHOTOS_LIEUX).remove([chemin]);
+  if (error.code === '42501') {
+    throw new Error('Proposition refusée : 10 au plus par 24 heures, depuis un compte dont la majorité est confirmée.');
+  }
+  throw new Error(error.message);
+}
+
+export type Proposition = {
+  id: string;
+  donnees: DonneesFiche;
+  photo: string | null;
+  photo_url?: string;
+  cree_le: string;
+  auteur: string;
+  nom_lieu: string;
+};
+
+/** Propositions en attente, de la plus ancienne à la plus récente (réservé aux modérateurs par la RLS). */
+export async function chargerPropositions(): Promise<Proposition[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('propositions_lieu')
+    .select('id, donnees, photo, cree_le, lieux(nom), utilisateurs(pseudo)')
+    .eq('statut', 'en_attente')
+    .order('cree_le', { ascending: true })
+    .limit(50);
+  if (error) throw error;
+  const liens = await liensPhotos(BUCKET_PHOTOS_LIEUX, (data ?? []).flatMap((p) => p.photo ?? []));
+  return (data ?? []).map((p) => ({
+    id: p.id,
+    donnees: p.donnees as DonneesFiche,
+    photo: p.photo,
+    photo_url: liens.get(p.photo),
+    cree_le: p.cree_le,
+    auteur: pseudoAuteur(p.utilisateurs),
+    nom_lieu: nomLieu(p.lieux),
+  }));
+}
+
+/** Accepter reporte les informations sur la fiche ; refuser efface la photo jointe. */
+export async function traiterProposition(p: Proposition, accepter: boolean): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.rpc('traiter_proposition', { proposition: p.id, accepter });
+  if (error) throw error;
+  if (!accepter && p.photo) await supabase.storage.from(BUCKET_PHOTOS_LIEUX).remove([p.photo]);
 }

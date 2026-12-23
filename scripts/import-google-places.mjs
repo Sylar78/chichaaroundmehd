@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 
 import { createClient } from '@supabase/supabase-js';
 
-import { CHAMPS_GOOGLE, convertirPlace, filtrerPlaces } from './lib/places.mjs';
+import { CHAMPS_GOOGLE, completerFiche, convertirFiche, convertirPlace, filtrerPlaces } from './lib/places.mjs';
 
 const REQUETES = ['bar à chicha', 'chicha lounge', 'shisha bar'];
 const PAGES_MAX = 3; // 20 résultats par page, soit 60 par requête au plus.
@@ -79,7 +79,8 @@ for (const texte of REQUETES) {
   bruts.push(...places);
 }
 
-const lieux = filtrerPlaces(bruts, centre, rayonMetres).map(convertirPlace);
+const places = filtrerPlaces(bruts, centre, rayonMetres);
+const lieux = places.map((p) => ({ ...convertirPlace(p), ...convertirFiche(p) }));
 console.log(`${lieux.length} lieux uniques dans un rayon de ${rayonMetres / 1000} km.`);
 
 if (values['dry-run']) {
@@ -95,13 +96,26 @@ if (!url || !cleService) {
 }
 
 const supabase = createClient(url, cleService, { auth: { persistSession: false } });
+const COLONNES_FICHE = 'google_place_id, terrasse, accessible_pmr, ambiances, services, paiements, site_web, instagram, verifie_le';
+const { data: existants, error: erreurLecture } = await supabase
+  .from('lieux')
+  .select(COLONNES_FICHE)
+  .in('google_place_id', places.map((p) => p.id));
+if (erreurLecture) {
+  console.error('Lecture des lieux impossible :', erreurLecture.message);
+  console.error('La migration supabase/migrations/0006_fiche_complete.sql est-elle passée ?');
+  process.exit(1);
+}
+const parId = new Map(existants.map((l) => [l.google_place_id, l]));
+const lignes = places.map((p) => ({ ...convertirPlace(p), ...completerFiche(convertirFiche(p), parId.get(p.id)) }));
+
 // Upsert sur google_place_id : relancer le script met à jour les lieux sans créer de doublons,
-// et ne touche ni aux prix saisis à la main, ni aux photos, ni aux notes.
+// et ne touche ni aux prix saisis à la main, ni aux photos, ni aux notes, ni aux fiches validées.
 const { error, count } = await supabase
   .from('lieux')
-  .upsert(lieux, { onConflict: 'google_place_id', count: 'exact' });
+  .upsert(lignes, { onConflict: 'google_place_id', count: 'exact' });
 if (error) {
   console.error('Échec de l’enregistrement :', error.message);
   process.exit(1);
 }
-console.log(`${count ?? lieux.length} lieux enregistrés dans Supabase.`);
+console.log(`${count ?? lignes.length} lieux enregistrés dans Supabase.`);

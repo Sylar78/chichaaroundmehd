@@ -33,6 +33,18 @@ export type Lieu = {
   terrasse: boolean;
   wifi: boolean;
   accessible_pmr: boolean;
+  // Champs de la migration 0006 ; les valeurs admises sont dans src/lib/fiche.ts.
+  salle: boolean;
+  saveurs: string[];
+  ambiances: string[];
+  services: string[];
+  paiements: string[];
+  tabac: 'avec' | 'sans' | 'les_deux' | null;
+  acces: string | null;
+  site_web: string | null;
+  reservation_url: string | null;
+  instagram: string | null;
+  verifie_le: string | null;
 };
 
 export type StatutAvis = 'en_attente' | 'publie' | 'rejete';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { convertirHoraires, convertirPlace, filtrerPlaces } from './places.mjs';
+import { completerFiche, convertirFiche, convertirHoraires, convertirPlace, filtrerPlaces } from './places.mjs';
 
 const exemple = {
   id: 'ChIJexemple',
@@ -55,4 +55,36 @@ test('filtre les doublons, les lieux fermés et ceux hors rayon', () => {
   const ferme = { ...exemple, id: 'ferme', businessStatus: 'CLOSED_PERMANENTLY' };
   const garde = filtrerPlaces([exemple, exemple, loin, ferme], centre, 5000);
   assert.deepEqual(garde.map((p) => p.id), ['ChIJexemple']);
+});
+
+test('récupère terrasse, services et paiements, et reconnaît un site Instagram', () => {
+  const fiche = convertirFiche({
+    ...exemple,
+    outdoorSeating: true,
+    servesDinner: true,
+    parkingOptions: { freeParkingLot: false, paidStreetParking: true },
+    paymentOptions: { acceptsCreditCards: true, acceptsNfc: true },
+    websiteUri: 'https://www.instagram.com/lesalon/',
+  });
+  assert.deepEqual(fiche, {
+    terrasse: true,
+    accessible_pmr: false,
+    ambiances: [],
+    services: ['restauration', 'parking'],
+    paiements: ['carte', 'sans_contact'],
+    site_web: null,
+    instagram: 'lesalon',
+  });
+});
+
+test('relancer l’import n’écrase pas une fiche complétée', () => {
+  const google = { terrasse: true, services: ['parking'], site_web: 'https://google.fr' };
+  assert.deepEqual(completerFiche(google, undefined), google);
+  assert.deepEqual(completerFiche(google, { terrasse: false, services: ['desserts'], site_web: null, verifie_le: null }), {
+    terrasse: true,
+    services: ['desserts'],
+    site_web: 'https://google.fr',
+  });
+  const validee = { terrasse: false, services: [], site_web: null, verifie_le: '2026-12-23' };
+  assert.deepEqual(completerFiche(google, validee), { terrasse: false, services: [], site_web: null });
 });

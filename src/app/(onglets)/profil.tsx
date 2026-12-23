@@ -91,7 +91,7 @@ export default function EcranProfil() {
         {estModerateur && (
           <Pressable accessibilityRole="button" style={styles.ligne} onPress={() => router.push('/moderation')}>
             <Ionicons name="shield-checkmark-outline" size={22} color={colors.ink} />
-            <Text style={styles.ligneTexte}>Modération des avis</Text>
+            <Text style={styles.ligneTexte}>Modération</Text>
           </Pressable>
         )}
         {REGLAGES.map((r) => (
