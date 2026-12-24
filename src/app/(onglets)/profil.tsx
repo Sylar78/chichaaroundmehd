@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,11 +12,10 @@ import { usePubs } from '@/state/pubs';
 import { useSession } from '@/state/session';
 import { colors, font, radius } from '@/theme';
 
-const REGLAGES: { label: string; icone: keyof typeof Ionicons.glyphMap }[] = [
-  { label: 'Notifications', icone: 'notifications-outline' },
-  { label: 'Confidentialité', icone: 'lock-closed-outline' },
-  { label: 'Aide', icone: 'help-circle-outline' },
-  { label: 'À propos et mentions légales', icone: 'information-circle-outline' },
+const REGLAGES: { label: string; icone: keyof typeof Ionicons.glyphMap; route: Href }[] = [
+  { label: 'Confidentialité', icone: 'lock-closed-outline', route: '/infos/confidentialite' },
+  { label: 'Aide', icone: 'help-circle-outline', route: '/infos/aide' },
+  { label: 'À propos et mentions légales', icone: 'information-circle-outline', route: '/infos/mentions-legales' },
 ];
 
 /** Écran 6 : profil, favoris et réglages. */
@@ -97,9 +96,10 @@ export default function EcranProfil() {
           </Pressable>
         )}
         {REGLAGES.map((r) => (
-          <Pressable key={r.label} accessibilityRole="button" style={styles.ligne}>
+          <Pressable key={r.label} accessibilityRole="button" style={styles.ligne} onPress={() => router.push(r.route)}>
             <Ionicons name={r.icone} size={22} color={colors.ink} />
             <Text style={styles.ligneTexte}>{r.label}</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} style={styles.chevron} />
           </Pressable>
         ))}
         {choixModifiables && (
@@ -160,4 +160,5 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.divider,
   },
   ligneTexte: { fontSize: 16, color: colors.ink },
+  chevron: { marginLeft: 'auto' },
 });
