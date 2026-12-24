@@ -1,15 +1,13 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AIDE_ARRET, RAPPEL_SANTE } from '@/lib/legal';
+import { useMajorite } from '@/state/majorite';
 import { colors, font, radius } from '@/theme';
 
 import { Bouton } from './Bouton';
-
-const CLE_STOCKAGE = 'chicha:majorite-confirmee';
 
 /**
  * Écran plein qui recouvre l'app tant que la personne n'a pas confirmé avoir 18 ans ou plus.
@@ -18,22 +16,11 @@ const CLE_STOCKAGE = 'chicha:majorite-confirmee';
  */
 export function PorteMajorite() {
   const insets = useSafeAreaInsets();
-  // `null` pendant la lecture du stockage : l'écran couvre déjà l'app, sans boutons, pour éviter un flash.
-  const [confirmee, setConfirmee] = useState<boolean | null>(null);
+  // `confirmee` vaut `null` pendant la lecture du stockage : l'écran couvre déjà l'app, sans boutons, pour éviter un flash.
+  const { confirmee, confirmer } = useMajorite();
   const [mineur, setMineur] = useState(false);
 
-  useEffect(() => {
-    AsyncStorage.getItem(CLE_STOCKAGE)
-      .then((v) => setConfirmee(v === 'oui'))
-      .catch(() => setConfirmee(false));
-  }, []);
-
   if (confirmee) return null;
-
-  const confirmer = () => {
-    setConfirmee(true);
-    AsyncStorage.setItem(CLE_STOCKAGE, 'oui').catch(() => {});
-  };
 
   return (
     <View

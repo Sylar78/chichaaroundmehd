@@ -8,6 +8,7 @@ import { Bouton } from '@/components/Bouton';
 import { supprimerMonCompte } from '@/lib/donnees';
 import { supabase } from '@/lib/supabase';
 import { useFavoris } from '@/state/favoris';
+import { usePubs } from '@/state/pubs';
 import { useSession } from '@/state/session';
 import { colors, font, radius } from '@/theme';
 
@@ -22,6 +23,7 @@ export default function EcranProfil() {
   const insets = useSafeAreaInsets();
   const { favoris, viderFavoris } = useFavoris();
   const { session, estModerateur } = useSession();
+  const { choixModifiables, modifierChoix } = usePubs();
   const email = session?.user.email ?? null;
   const [suppression, setSuppression] = useState(false);
 
@@ -100,6 +102,12 @@ export default function EcranProfil() {
             <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} style={styles.chevron} />
           </Pressable>
         ))}
+        {choixModifiables && (
+          <Pressable accessibilityRole="button" style={styles.ligne} onPress={modifierChoix}>
+            <Ionicons name="megaphone-outline" size={22} color={colors.ink} />
+            <Text style={styles.ligneTexte}>Choix publicitaires (RGPD)</Text>
+          </Pressable>
+        )}
         {email && (
           <Pressable accessibilityRole="button" style={styles.ligne} onPress={() => supabase?.auth.signOut()}>
             <Ionicons name="log-out-outline" size={22} color={colors.danger} />
