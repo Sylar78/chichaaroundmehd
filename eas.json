@@ -7,16 +7,18 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "ios": { "simulator": false }
+      "ios": { "simulator": false, "image": "macos-tahoe-26.6-xcode-27.2" }
     },
     "preview": {
       "distribution": "internal",
       "channel": "preview",
+      "ios": { "image": "macos-tahoe-26.6-xcode-27.2" },
       "android": { "buildType": "apk" }
     },
     "production": {
       "channel": "production",
       "autoIncrement": true,
+      "ios": { "image": "macos-tahoe-26.6-xcode-27.2" },
       "android": { "buildType": "app-bundle" }
     }
   },
