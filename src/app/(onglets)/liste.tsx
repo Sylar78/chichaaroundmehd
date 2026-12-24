@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BannierePub } from '@/components/BannierePub';
 import { CarteLieu } from '@/components/CarteLieu';
 import { MessageVide } from '@/components/MessageVide';
 import { Pastille } from '@/components/Pastille';
@@ -16,6 +17,9 @@ const TRIS: { id: Tri; label: string }[] = [
   { id: 'prix', label: 'Prix' },
 ];
 
+/** La seule bannière pub de l'app se glisse après le 3e lieu (ou après le dernier s'il y en a moins). */
+const POSITION_PUB = 2;
+
 /** Écran 2 : liste triable des lieux. */
 export default function EcranListe() {
   const insets = useSafeAreaInsets();
@@ -26,7 +30,16 @@ export default function EcranListe() {
     <FlatList
       data={lieux}
       keyExtractor={(l) => l.id}
-      renderItem={({ item }) => <CarteLieu lieu={item} />}
+      renderItem={({ item, index }) =>
+        index === Math.min(POSITION_PUB, lieux.length - 1) ? (
+          <View style={styles.avecPub}>
+            <CarteLieu lieu={item} />
+            <BannierePub />
+          </View>
+        ) : (
+          <CarteLieu lieu={item} />
+        )
+      }
       style={styles.ecran}
       contentContainerStyle={[styles.contenu, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 120 }]}
       ItemSeparatorComponent={() => <View style={{ height: 20 }} />}
@@ -61,7 +74,13 @@ export default function EcranListe() {
         </View>
       }
       ListEmptyComponent={
-        <MessageVide erreur={erreur} nbRecus={nbRecus} distanceMaxKm={filtres.distanceMaxKm} position={centre} dansZone={!!zone} />
+        <MessageVide
+          erreur={erreur}
+          nbRecus={nbRecus}
+          distanceMaxKm={filtres.distanceMaxKm}
+          position={centre}
+          dansZone={!!zone}
+        />
       }
     />
   );
@@ -85,5 +104,6 @@ const styles = StyleSheet.create({
   },
   titre: { fontSize: 30, fontWeight: font.heavy, color: colors.ink, letterSpacing: -0.5 },
   tris: { flexDirection: 'row', gap: 8 },
+  avecPub: { gap: 20 },
   vide: { fontSize: 15, color: colors.inkMuted, textAlign: 'center', paddingVertical: 40 },
 });
