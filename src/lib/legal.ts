@@ -5,7 +5,7 @@ export const LEGAL = {
   /** Nom de la personne ou raison sociale de la société qui publie l'app. */
   editeur: 'Raitei Orgs',
   /** Adresse postale de l'éditeur (ou de son siège). */
-  adresse: 'Mantes-la-Jolie, France',
+  adresse: 'Boulevard des Cygnes, 78200 Mantes-la-Jolie, France',
   /** Directeur de la publication (souvent l'éditeur lui-même). */
   directeurPublication: 'SoHeisenberg',
   /** Adresse e-mail de contact, utilisée aussi par le bouton « Nous écrire ». */
