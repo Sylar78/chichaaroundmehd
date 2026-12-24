@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { PorteMajorite } from '@/components/PorteMajorite';
 import { FavorisProvider } from '@/state/favoris';
 import { FiltresProvider } from '@/state/filtres';
 import { SessionProvider } from '@/state/session';
@@ -24,7 +25,11 @@ export default function RootLayout() {
               <Stack.Screen name="favoris" />
               <Stack.Screen name="mes-avis" />
               <Stack.Screen name="moderation" />
+              <Stack.Screen name="infos/confidentialite" />
+              <Stack.Screen name="infos/mentions-legales" />
+              <Stack.Screen name="infos/aide" />
             </Stack>
+            <PorteMajorite />
           </FiltresProvider>
         </FavorisProvider>
       </SessionProvider>
