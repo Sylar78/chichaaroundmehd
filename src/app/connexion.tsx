@@ -5,7 +5,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, T
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouton } from '@/components/Bouton';
-import { LIEN_CONFIRMATION, messageErreurCompte } from '@/lib/confirmation';
+import { LIEN_RETOUR, messageErreurCompte } from '@/lib/confirmation';
 import { supabase } from '@/lib/supabase';
 import { colors, font, radius } from '@/theme';
 
@@ -21,16 +21,33 @@ export default function EcranConnexion() {
 
   // La base exige un pseudo de 2 à 40 caractères ; il est affiché à côté des avis.
   const pseudoValide = mode === 'connexion' || (pseudo.trim().length >= 2 && pseudo.trim().length <= 40);
-  const valide = /\S+@\S+\.\S+/.test(email) && motDePasse.length >= 8 && majeur && pseudoValide;
+  const emailValide = /^\S+@\S+\.\S+$/.test(email);
+  const valide = emailValide && motDePasse.length >= 8 && majeur && pseudoValide;
 
   const renvoyerLien = async () => {
     const { error } = await supabase!.auth.resend({
       type: 'signup',
       email,
-      options: { emailRedirectTo: LIEN_CONFIRMATION },
+      options: { emailRedirectTo: LIEN_RETOUR },
     });
     if (error) Alert.alert('Envoi impossible', messageErreurCompte(error));
     else Alert.alert('Vérifiez vos e-mails', 'Un nouveau lien vient de vous être envoyé. Ouvrez-le sur ce téléphone.');
+  };
+
+  const motDePasseOublie = async () => {
+    if (!supabase) return;
+    if (!emailValide) {
+      Alert.alert('Mot de passe oublié', 'Indiquez d’abord votre adresse e-mail, puis touchez de nouveau ce lien.');
+      return;
+    }
+    setEnvoi(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: LIEN_RETOUR });
+    setEnvoi(false);
+    if (error) Alert.alert('Envoi impossible', messageErreurCompte(error));
+    else {
+      // Supabase ne dit pas si l'adresse est inconnue, pour ne pas révéler qui a un compte.
+      Alert.alert('Vérifiez vos e-mails', `Si un compte existe pour ${email}, un lien vient d’être envoyé. Ouvrez-le sur ce téléphone.`);
+    }
   };
 
   const valider = async () => {
@@ -47,7 +64,7 @@ export default function EcranConnexion() {
             password: motDePasse,
             options: {
               data: { majeur_confirme: true, pseudo: pseudo.trim() },
-              emailRedirectTo: LIEN_CONFIRMATION,
+              emailRedirectTo: LIEN_RETOUR,
             },
           });
     setEnvoi(false);
@@ -111,7 +128,7 @@ export default function EcranConnexion() {
             <TextInput
               accessibilityLabelledBy="label-email"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(v) => setEmail(v.trim())}
               autoCapitalize="none"
               autoComplete="email"
               keyboardType="email-address"
@@ -132,6 +149,11 @@ export default function EcranConnexion() {
               autoComplete={mode === 'connexion' ? 'current-password' : 'new-password'}
               style={styles.champ}
             />
+            {mode === 'connexion' && (
+              <Pressable accessibilityRole="button" disabled={envoi} onPress={motDePasseOublie} style={styles.oublie}>
+                <Text style={[styles.texte, styles.lien]}>Mot de passe oublié ?</Text>
+              </Pressable>
+            )}
           </View>
           <View style={styles.majeur}>
             <Text style={styles.texte}>Je confirme avoir 18 ans ou plus</Text>
@@ -194,6 +216,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
+  oublie: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   majeur: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
   texte: { fontSize: 15, color: colors.ink },
   lien: { fontWeight: font.bold, textDecorationLine: 'underline' },

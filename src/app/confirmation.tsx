@@ -12,14 +12,18 @@ type Etat = 'attente' | 'connecte' | 'confirme' | 'refuse';
 
 const TEXTES: Record<Exclude<Etat, 'attente'>, { titre: string; texte: string }> = {
   connecte: { titre: 'Bienvenue !', texte: 'Votre adresse est confirmée et votre session est ouverte.' },
-  confirme: { titre: 'Adresse confirmée', texte: 'Connectez-vous avec votre e-mail et votre mot de passe.' },
+  confirme: {
+    titre: 'Lien vérifié',
+    texte:
+      'Connectez-vous avec votre e-mail et votre mot de passe. Si vous l’avez oublié, ouvrez le lien sur le téléphone d’où vous l’avez demandé.',
+  },
   refuse: {
     titre: 'Lien expiré ou déjà utilisé',
-    texte: 'Essayez de vous connecter : si votre adresse n’est pas encore confirmée, vous pourrez recevoir un nouveau lien.',
+    texte: 'Essayez de vous connecter : si votre adresse n’est pas encore confirmée, vous pourrez recevoir un nouveau lien. Vous pouvez aussi redemander un lien pour un mot de passe oublié.',
   },
 };
 
-/** Ouvert par le lien de confirmation reçu par e-mail (`chichaaroundme://confirmation`). */
+/** Ouvert par les liens reçus par e-mail (`chichaaroundme://confirmation`). */
 export default function EcranConfirmation() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
@@ -38,7 +42,12 @@ export default function EcranConfirmation() {
     // Échoue si l'inscription a été faite sur un autre appareil : l'adresse est confirmée quand même.
     supabase.auth
       .exchangeCodeForSession(retour.code)
-      .then(({ error }) => setEtat(error ? 'confirme' : 'connecte'))
+      .then(({ data, error }) => {
+        if (error) setEtat('confirme');
+        // Le client retient que ce code vient d'une demande « mot de passe oublié ».
+        else if ('redirectType' in data && data.redirectType === 'recovery') router.replace('/mot-de-passe');
+        else setEtat('connecte');
+      })
       .catch(() => setEtat('confirme'));
   }, [params]);
 

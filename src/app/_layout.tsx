@@ -27,6 +27,7 @@ export default function RootLayout() {
                 <Stack.Screen name="completer/[id]" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="connexion" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="confirmation" />
+                <Stack.Screen name="mot-de-passe" />
                 <Stack.Screen name="favoris" />
                 <Stack.Screen name="mes-avis" />
                 <Stack.Screen name="moderation" />
