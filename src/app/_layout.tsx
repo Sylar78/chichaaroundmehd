@@ -26,6 +26,7 @@ export default function RootLayout() {
                 <Stack.Screen name="avis/[id]" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="completer/[id]" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="connexion" options={{ presentation: 'modal' }} />
+                <Stack.Screen name="confirmation" />
                 <Stack.Screen name="favoris" />
                 <Stack.Screen name="mes-avis" />
                 <Stack.Screen name="moderation" />

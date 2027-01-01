@@ -5,6 +5,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, T
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouton } from '@/components/Bouton';
+import { LIEN_CONFIRMATION, messageErreurCompte } from '@/lib/confirmation';
 import { supabase } from '@/lib/supabase';
 import { colors, font, radius } from '@/theme';
 
@@ -22,6 +23,16 @@ export default function EcranConnexion() {
   const pseudoValide = mode === 'connexion' || (pseudo.trim().length >= 2 && pseudo.trim().length <= 40);
   const valide = /\S+@\S+\.\S+/.test(email) && motDePasse.length >= 8 && majeur && pseudoValide;
 
+  const renvoyerLien = async () => {
+    const { error } = await supabase!.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: LIEN_CONFIRMATION },
+    });
+    if (error) Alert.alert('Envoi impossible', messageErreurCompte(error));
+    else Alert.alert('Vérifiez vos e-mails', 'Un nouveau lien vient de vous être envoyé. Ouvrez-le sur ce téléphone.');
+  };
+
   const valider = async () => {
     if (!supabase) {
       Alert.alert('Mode démo', 'Renseignez EXPO_PUBLIC_SUPABASE_URL et EXPO_PUBLIC_SUPABASE_ANON_KEY pour activer les comptes.');
@@ -31,14 +42,27 @@ export default function EcranConnexion() {
     const { error } =
       mode === 'connexion'
         ? await supabase.auth.signInWithPassword({ email, password: motDePasse })
-        : await supabase.auth.signUp({ email, password: motDePasse, options: { data: { majeur_confirme: true, pseudo: pseudo.trim() } } });
+        : await supabase.auth.signUp({
+            email,
+            password: motDePasse,
+            options: {
+              data: { majeur_confirme: true, pseudo: pseudo.trim() },
+              emailRedirectTo: LIEN_CONFIRMATION,
+            },
+          });
     setEnvoi(false);
     if (error) {
-      Alert.alert('Erreur', error.message);
+      Alert.alert(
+        'Erreur',
+        messageErreurCompte(error),
+        error.code === 'email_not_confirmed'
+          ? [{ text: 'Fermer', style: 'cancel' }, { text: 'Renvoyer le lien', onPress: renvoyerLien }]
+          : undefined,
+      );
       return;
     }
     if (mode === 'inscription') {
-      Alert.alert('Vérifiez vos e-mails', 'Un lien de confirmation vient de vous être envoyé.');
+      Alert.alert('Vérifiez vos e-mails', 'Un lien de confirmation vient de vous être envoyé. Ouvrez-le sur ce téléphone.');
     }
     router.back();
   };
