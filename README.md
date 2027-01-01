@@ -28,8 +28,10 @@ Quand Supabase est configuré, l'app lit les lieux de la table `lieux` autour de
 
 1. Créer un projet sur [supabase.com](https://supabase.com).
 2. Exécuter dans l'ordre les fichiers de `supabase/migrations/` dans l'éditeur SQL du projet. Pour devenir modérateur : `update public.utilisateurs set role = 'moderateur' where id = (select id from auth.users where email = 'vous@exemple.fr');`
-3. Copier `.env.example` en `.env` et renseigner l'URL et la clé `anon`.
-4. Relancer `npx expo start`.
+3. Dans Authentication > URL Configuration, mettre `chichaaroundme://confirmation` dans « Site URL » et l'ajouter à « Redirect URLs ». Sinon, le lien de confirmation des comptes renvoie vers `localhost`.
+4. Avant d'ouvrir l'app au public, brancher un service d'envoi d'e-mails : voir [docs/EMAILS.md](docs/EMAILS.md).
+5. Copier `.env.example` en `.env` et renseigner l'URL et la clé `anon`.
+6. Relancer `npx expo start`.
 
 ### Remplir la base avec Google Places
 
@@ -62,6 +64,8 @@ Les maquettes de référence sont dans l'artifact Claude Design « Chicha Around
 | Filtres (modale) | `src/app/filtres.tsx` |
 | Déposer un avis (modale) | `src/app/avis/[id].tsx` |
 | Connexion / inscription par e-mail | `src/app/connexion.tsx` |
+| Retour des liens reçus par e-mail | `src/app/confirmation.tsx` |
+| Nouveau mot de passe, après « Mot de passe oublié » | `src/app/mot-de-passe.tsx` |
 | Favoris | `src/app/favoris.tsx` |
 | Mes avis et leur statut de vérification | `src/app/mes-avis.tsx` |
 | Modération des avis et des fiches (modérateurs seulement) | `src/app/moderation.tsx` |

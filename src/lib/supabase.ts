@@ -16,6 +16,8 @@ export const supabase: SupabaseClient | null =
           autoRefreshToken: true,
           persistSession: true,
           detectSessionInUrl: false,
+          // Le lien de confirmation porte un code que seul ce téléphone peut échanger contre une session.
+          flowType: 'pkce',
         },
       })
     : null;
